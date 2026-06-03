@@ -1,23 +1,23 @@
 """
-failure_sim.py — Node Failure Simulation for Topic 120
+failure_sim.py — Mô Phỏng Lỗi Node cho Topic 120
 =======================================================
-Demonstrates what happens when Node B (Transform) is killed mid-pipeline.
+Minh họa điều xảy ra khi Node B (Transform) bị kill giữa chừng trong pipeline.
 
-Scenario:
-  - Node A (Clean)     : always running
-  - Node B (Transform) : killed after processing KILL_AFTER events
-  - Node C (Aggregate) : detects upstream silence, logs failure
+Kịch bản:
+  - Node A (Clean)     : luôn hoạt động
+  - Node B (Transform) : bị kill sau khi xử lý KILL_AFTER sự kiện
+  - Node C (Aggregate) : phát hiện sự im lặng của upstream, ghi log lỗi
 
-This simulates the "What happens when I kill Node B?" scenario
-required for the screen-recording proof.
+Đây mô phỏng kịch bản "Điều gì xảy ra khi kill Node B?"
+cần thiết cho video quay màn hình minh chứng.
 
-Usage:
+Cách dùng:
     python src/failure_sim.py
 
-Expected output:
-    - Node B terminates early (simulated crash)
-    - Node C detects no input and exits gracefully
-    - A failure log is saved to results/failure_log.txt
+Kết quả mong đợi:
+    - Node B kết thúc sớm (mô phỏng crash)
+    - Node C phát hiện không có đầu vào và thoát an toàn
+    - Nhật ký lỗi được lưu vào results/failure_log.txt
 """
 
 import os
@@ -45,9 +45,9 @@ os.makedirs(CHK_DIR, exist_ok=True)
 def node_transform_FAULTY(input_queue, output_queue, checkpoint_path,
                            timing_list, ready_queue, kill_after=500):
     """
-    Node B (Transform) — faulty version.
-    Processes normally until kill_after events, then abruptly terminates
-    (simulating a process crash / OOM kill / SIGKILL).
+    Node B (Transform) — phiên bản lỗi.
+    Xử lý bình thường cho đến khi đủ kill_after sự kiện, rồi kết thúc đột ngột
+    (mô phỏng crash tiến trình / OOM kill / SIGKILL).
     """
     import os, sys, time
     sys.path.insert(0, os.path.dirname(__file__))
@@ -63,15 +63,15 @@ def node_transform_FAULTY(input_queue, output_queue, checkpoint_path,
             output_queue.put(None)
             break
 
-        # ── Simulated crash ─────────────────────────────────────────────────
+        # ── Mô phỏng crash ──────────────────────────────────────────────────
         if count >= kill_after:
-            print(f'\n[Node B] *** SIMULATED CRASH after {count} events ***',
+            print(f'\n[Node B] *** MÔ PHỎNG CRASH sau {count} sự kiện ***',
                   flush=True)
-            # Do NOT send sentinel — downstream node will time out / hang
-            # This is the failure case we want to demonstrate
+            # KHÔNG gửi sentinel — node downstream sẽ bị timeout / treo
+            # Đây là trường hợp lỗi chúng ta muốn minh họa
             state_mgr.save({'processed_count': count, 'crashed': True,
                              'crash_time': datetime.now().isoformat()})
-            sys.exit(1)   # Hard kill — no cleanup
+            sys.exit(1)   # Kill cứng — không dọn dẹp
         # ────────────────────────────────────────────────────────────────────
 
         t_entry = time.perf_counter_ns()
@@ -91,9 +91,9 @@ def node_aggregate_RESILIENT(input_queue, result_queue, checkpoint_path,
                               timing_list, ready_queue, window_size=60,
                               timeout_seconds=5):
     """
-    Node C (Aggregate) — resilient version.
-    Uses a timeout on queue.get() to detect when Node B has died.
-    After timeout, it saves what it has and exits cleanly.
+    Node C (Aggregate) — phiên bản có khả năng phục hồi.
+    Dùng timeout trên queue.get() để phát hiện khi Node B đã chết.
+    Sau khi timeout, nó lưu những gì đã có và thoát an toàn.
     """
     import os, sys, time
     sys.path.insert(0, os.path.dirname(__file__))
@@ -111,9 +111,9 @@ def node_aggregate_RESILIENT(input_queue, result_queue, checkpoint_path,
         try:
             event = input_queue.get(timeout=timeout_seconds)
         except Q.Empty:
-            # Upstream node is silent — treat as crash
-            print(f'\n[Node C] No input for {timeout_seconds}s — upstream Node B '
-                  f'appears to have crashed. Saving partial results.',
+            # Node upstream im lặng — coi như đã crash
+            print(f'\n[Node C] Không có đầu vào trong {timeout_seconds}s — Node B upstream '
+                  f'có vẻ đã crash. Đang lưu kết quả một phần.',
                   flush=True)
             break
 
@@ -167,18 +167,18 @@ def run_failure_simulation():
                           os.path.join(CHK_DIR, 'fail_clean.json'),
                           tl, rq))
     p2 = mp.Process(target=node_transform_FAULTY,
-                    args=(q2, mp.Queue(),          # output goes nowhere
+                    args=(q2, mp.Queue(),          # đầu ra không đi đâu
                           os.path.join(CHK_DIR, 'fail_transform.json'),
                           tl, rq, KILL_AFTER))
     p3 = mp.Process(target=node_aggregate_RESILIENT,
-                    args=(q2, result_q,            # Node C reads from q2 directly
+                    args=(q2, result_q,            # Node C đọc trực tiếp từ q2
                           os.path.join(CHK_DIR, 'fail_aggregate.json'),
                           tl, rq, 60, 5))
 
-    # NOTE: in the failure scenario, p3 reads q2 (same queue as p2's input)
-    # This means after p2 dies, p3 gets events p2 never forwarded.
-    # A real system would use a recovery/replay mechanism;
-    # here we demonstrate that p3 correctly detects the silence.
+    # LƯU Ý: trong kịch bản lỗi, p3 đọc q2 (cùng hàng đợi với đầu vào của p2)
+    # Nghĩa là sau khi p2 chết, p3 nhận các sự kiện mà p2 chưa kịp chuyển tiếp.
+    # Hệ thống thực tế sẽ dùng cơ chế phục hồi/phát lại;
+    # ở đây chúng ta minh họa rằng p3 phát hiện đúng sự im lặng.
 
     t_start = datetime.now()
     p1.start(); p2.start(); p3.start()
@@ -188,7 +188,7 @@ def run_failure_simulation():
         rq.get(timeout=30)
         ready += 1
 
-    print(f'\nAll 3 nodes started. Feeding {len(logs)} events...\n', flush=True)
+    print(f'\nCả 3 node đã khởi động. Đang đưa {len(logs)} sự kiện vào pipeline...\n', flush=True)
 
     for _, row in logs.iterrows():
         event = row.to_dict()
@@ -199,12 +199,12 @@ def run_failure_simulation():
     q1.put(None)
 
     p1.join(timeout=60)
-    p2.join(timeout=15)   # Short timeout — it will crash
+    p2.join(timeout=15)   # Timeout ngắn — nó sẽ crash
     p3.join(timeout=30)
 
     t_end = datetime.now()
 
-    # ── Collect results ──────────────────────────────────────────────────────
+    # ── Thu thập kết quả ───────────────────────────────────────────────────────
     window_results = []
     while True:
         try:
@@ -222,37 +222,37 @@ def run_failure_simulation():
         with open(partial_chk) as f:
             crash_info = json.load(f)
 
-    # ── Build failure log ────────────────────────────────────────────────────
+    # ── Xây dựng nhật ký lỗi ───────────────────────────────────────────────────
     lines = []
     lines.append('=' * 65)
-    lines.append('  FAILURE SIMULATION LOG')
+    lines.append('  NHẬT KÝ MÔ PHỎNG LỖI')
     lines.append('=' * 65)
-    lines.append(f'  Simulation started  : {t_start.strftime("%Y-%m-%d %H:%M:%S")}')
-    lines.append(f'  Simulation ended    : {t_end.strftime("%Y-%m-%d %H:%M:%S")}')
-    lines.append(f'  Total CSV events    : {len(logs)}')
+    lines.append(f'  Bắt đầu mô phỏng  : {t_start.strftime("%Y-%m-%d %H:%M:%S")}')
+    lines.append(f'  Kết thúc mô phỏng  : {t_end.strftime("%Y-%m-%d %H:%M:%S")}')
+    lines.append(f'  Tổng sự kiện CSV   : {len(logs)}')
     lines.append('')
-    lines.append(f'  Node A (Clean)      : exitcode={p1.exitcode}  → OK')
-    lines.append(f'  Node B (Transform)  : exitcode={p2.exitcode}  → CRASHED after {KILL_AFTER} events')
-    lines.append(f'  Node C (Aggregate)  : exitcode={p3.exitcode}  → Detected failure, saved partial state')
+    lines.append(f'  Node A (Clean)     : exitcode={p1.exitcode}  → OK')
+    lines.append(f'  Node B (Transform) : exitcode={p2.exitcode}  → CRASH sau {KILL_AFTER} sự kiện')
+    lines.append(f'  Node C (Aggregate) : exitcode={p3.exitcode}  → Phát hiện lỗi, đã lưu trạng thái một phần')
     lines.append('')
-    lines.append('  Crash checkpoint (Node B):')
+    lines.append('  Checkpoint crash (Node B):')
     for k, v in crash_info.items():
         lines.append(f'    {k}: {v}')
     lines.append('')
-    lines.append(f'  Window records saved by Node C : {len(window_results)}')
+    lines.append(f'  Số bản ghi cửa sổ Node C đã lưu : {len(window_results)}')
     lines.append('')
-    lines.append('  Recovery mechanism:')
-    lines.append('    Node C used queue.get(timeout=5s) to detect upstream silence.')
-    lines.append('    After timeout, it saved its partial state to checkpoint file.')
-    lines.append('    On restart, Node C can restore_state() and replay from checkpoint.')
-    lines.append('    Node B\'s checkpoint shows last known processed_count = '
+    lines.append('  Cơ chế phục hồi:')
+    lines.append('    Node C dùng queue.get(timeout=5s) để phát hiện sự im lặng của upstream.')
+    lines.append('    Sau timeout, nó lưu trạng thái một phần vào file checkpoint.')
+    lines.append('    Khi khởi động lại, Node C có thể gọi restore_state() và phát lại từ checkpoint.')
+    lines.append('    Checkpoint của Node B cho thấy processed_count cuối cùng = '
                  + str(crash_info.get('processed_count', '?')))
     lines.append('')
-    lines.append('  Conclusion:')
-    lines.append('    - The pipeline does NOT lose all data when Node B crashes.')
-    lines.append('    - Node C saved partial aggregation results.')
-    lines.append('    - Restarting Node B from checkpoint allows full recovery.')
-    lines.append('    - This demonstrates fault-tolerance via state checkpointing.')
+    lines.append('  Kết luận:')
+    lines.append('    - Pipeline KHÔNG mất toàn bộ dữ liệu khi Node B crash.')
+    lines.append('    - Node C đã lưu kết quả tổng hợp một phần.')
+    lines.append('    - Khởi động lại Node B từ checkpoint cho phép phục hồi hoàn toàn.')
+    lines.append('    - Điều này minh chứng khả năng chịu lỗi thông qua checkpoint trạng thái.')
     lines.append('=' * 65)
 
     log_text = '\n'.join(lines)
@@ -260,7 +260,7 @@ def run_failure_simulation():
         f.write(log_text)
 
     print(log_text)
-    print(f'\nFailure log saved: {LOG_PATH}')
+    print(f'\nNhật ký lỗi đã lưu: {LOG_PATH}')
 
 
 if __name__ == '__main__':

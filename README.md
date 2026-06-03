@@ -1,65 +1,65 @@
-# Topic 120 — Multi-Stage Stream Pipeline: Weather Alert System
+# Topic 120 — Pipeline Luồng Đa Tầng: Hệ Thống Cảnh Báo Thời Tiết
 
-**Category 12 — Stream Processing & Real-Time Distributed DBs**  
-**Course:** Distributed Database Systems  
-**Dataset:** `Weather_Sensors` (Temp, Humidity, Pressure) — 50,000 simulated events across 10 Vietnamese provinces
+**Danh mục 12 — Xử Lý Luồng & Cơ Sở Dữ Liệu Phân Tán Thời Gian Thực**  
+**Môn học:** Hệ Thống Cơ Sở Dữ Liệu Phân Tán  
+**Tập dữ liệu:** `Weather_Sensors` (Nhiệt độ, Độ ẩm, Áp suất) — 50.000 sự kiện mô phỏng trên 10 tỉnh thành Việt Nam
 
 ---
 
-## Overview
+## Tổng Quan
 
-This project implements a **3-stage distributed stream processing pipeline** that simulates how weather sensor data flows through separate processing nodes in a real-time system.
+Dự án này xây dựng một **pipeline xử lý luồng phân tán 3 tầng** mô phỏng cách dữ liệu cảm biến thời tiết chạy qua các node xử lý độc lập trong hệ thống thời gian thực.
 
 ```
-[CSV / Stream]
+[CSV / Luồng]
      │
      ▼
 ┌─────────────┐     mp.Queue     ┌──────────────────┐     mp.Queue     ┌─────────────────────┐
 │  Node A     │ ──────────────▶  │  Node B           │ ──────────────▶  │  Node C              │
-│  Clean      │                  │  Transform         │                  │  Aggregate           │
-│  remove     │                  │  Celsius → Fahr.   │                  │  Avg Temp/Humidity/  │
-│  nulls      │                  │  normalize humidity │                  │  Pressure per County │
+│  Làm sạch  │                  │  Biến đổi          │                  │  Tổng hợp            │
+│  loại null  │                  │  Celsius → Fahr.   │                  │  Nhiệt độ/Độ ẩm/    │
+│             │                  │  chuẩn hóa độ ẩm  │                  │  Áp suất TB/Tỉnh    │
 └─────────────┘                  └──────────────────┘                  └─────────────────────┘
-  Process 1                         Process 2                              Process 3
-  (node_clean.py)                   (node_transform.py)                    (node_aggregate.py)
+  Tiến trình 1                     Tiến trình 2                           Tiến trình 3
+  (node_clean.py)                  (node_transform.py)                    (node_aggregate.py)
 ```
 
-Each node runs as a **separate Python process** via `multiprocessing`, simulating independent distributed nodes communicating over queues.
+Mỗi node chạy như một **tiến trình Python riêng biệt** thông qua `multiprocessing`, mô phỏng các node phân tán độc lập giao tiếp qua hàng đợi.
 
-**Key metrics measured:**
-- Per-stage latency: avg, median, P95, max (nanosecond precision)
-- End-to-end latency: T_exit − T_entry
-- Bottleneck identification
-- Watermark-based late event handling (allowed lateness window)
-- Tumbling window aggregation (30s and 60s variants)
-- State checkpointing for crash recovery
+**Các chỉ số được đo:**
+- Độ trễ từng tầng: trung bình, trung vị, P95, tối đa (độ chính xác nano giây)
+- Độ trễ đầu-cuối: T_exit − T_entry
+- Xác định nút thắt cổ chai
+- Xử lý sự kiện đến muộn dựa trên watermark (cửa sổ cho phép đến muộn)
+- Tổng hợp cửa sổ tumbling (biến thể 30 giây và 60 giây)
+- Checkpoint trạng thái để phục hồi sau sự cố
 
 ---
 
-## Project Structure
+## Cấu Trúc Dự Án
 
 ```
 Topic120/
-├── README.md                    ← This file
-├── requirements.txt             ← Python dependencies
-├── dashboard.py                 ← Streamlit interactive dashboard
+├── README.md                    ← File này
+├── requirements.txt             ← Các thư viện Python cần thiết
+├── dashboard.py                 ← Dashboard tương tác bằng Streamlit
 │
 ├── src/
-│   ├── generator.py             ← Generate weather_sensors.csv dataset
-│   ├── main_30s.py              ← Run pipeline with 30-second tumbling windows
-│   ├── main_60s.py              ← Run pipeline with 60-second tumbling windows
-│   ├── node_clean.py            ← Stage 1: Remove nulls, deduplicate
-│   ├── node_transform.py        ← Stage 2: Celsius→Fahrenheit, normalize humidity
-│   ├── node_aggregate.py        ← Stage 3: Tumbling window aggregation per county
-│   ├── watermark.py             ← Watermark processor for late event handling
-│   ├── windowing.py             ← TumblingWindow with state serialization
-│   ├── metrics.py               ← LatencyTracker with P95/bottleneck detection
-│   ├── state_manager.py         ← JSON checkpoint save/load for each node
-│   └── failure_sim.py           ← Node failure simulation (kills Node B mid-run)
+│   ├── generator.py             ← Tạo tập dữ liệu weather_sensors.csv
+│   ├── main_30s.py              ← Chạy pipeline với cửa sổ tumbling 30 giây
+│   ├── main_60s.py              ← Chạy pipeline với cửa sổ tumbling 60 giây
+│   ├── node_clean.py            ← Tầng 1: Loại bỏ null, khử trùng lặp
+│   ├── node_transform.py        ← Tầng 2: Celsius→Fahrenheit, chuẩn hóa độ ẩm
+│   ├── node_aggregate.py        ← Tầng 3: Tổng hợp cửa sổ tumbling theo tỉnh
+│   ├── watermark.py             ← Bộ xử lý watermark cho sự kiện đến muộn
+│   ├── windowing.py             ← TumblingWindow với tuần tự hóa trạng thái
+│   ├── metrics.py               ← LatencyTracker với phát hiện P95/nút thắt
+│   ├── state_manager.py         ← Lưu/tải checkpoint JSON cho từng node
+│   └── failure_sim.py           ← Mô phỏng lỗi node (kill Node B giữa chừng)
 │
 ├── data/
-│   ├── weather_sensors.csv      ← Generated dataset (50,000 rows)
-│   └── checkpoints/             ← Per-node JSON state checkpoints
+│   ├── weather_sensors.csv      ← Tập dữ liệu được tạo (50.000 dòng)
+│   └── checkpoints/             ← File checkpoint trạng thái JSON của từng node
 │       ├── clean_30s.json
 │       ├── transform_30s.json
 │       ├── aggregate_30s.json
@@ -68,19 +68,19 @@ Topic120/
 │       └── aggregate_60s.json
 │
 └── results/
-    ├── report_30s.txt           ← Latency + aggregation report (30s windows)
-    ├── report_60s.txt           ← Latency + aggregation report (60s windows)
-    └── failure_log.txt          ← Output of failure simulation
+    ├── report_30s.txt           ← Báo cáo độ trễ + tổng hợp (cửa sổ 30 giây)
+    ├── report_60s.txt           ← Báo cáo độ trễ + tổng hợp (cửa sổ 60 giây)
+    └── failure_log.txt          ← Kết quả mô phỏng lỗi
 ```
 
 ---
 
-## Requirements
+## Yêu Cầu Hệ Thống
 
-- Python 3.9 or higher
-- Tested on Python 3.10 / 3.11 / 3.12
+- Python 3.9 trở lên
+- Đã kiểm thử trên Python 3.10 / 3.11 / 3.12
 
-Install dependencies:
+Cài đặt thư viện:
 
 ```bash
 pip install -r requirements.txt
@@ -98,44 +98,44 @@ psutil
 
 ---
 
-## How to Run
+## Hướng Dẫn Chạy
 
-### Step 1 — Generate the dataset
+### Bước 1 — Tạo tập dữ liệu
 
 ```bash
 python src/generator.py
 ```
 
-Creates `data/weather_sensors.csv` with 50,000 weather sensor events:
-- **Columns:** `event_id`, `event_time`, `arrival_time`, `temperature_C`, `humidity`, `pressure`, `county`, `sensor_id`
-- **Counties:** 10 Vietnamese provinces (Hà Nội, TP Hồ Chí Minh, Đà Nẵng, Hải Phòng, Cần Thơ, Huế, Đà Lạt, Nha Trang, Vũng Tàu, Quảng Ninh)
-- **Out-of-order events:** `event_time` is randomly offset ±30 seconds from `arrival_time` to simulate real-world network delay
-- **Null rate:** ~3% of rows have null temperature, humidity, or pressure (for Stage 1 testing)
+Tạo ra file `data/weather_sensors.csv` với 50.000 sự kiện cảm biến thời tiết:
+- **Các cột:** `event_id`, `event_time`, `arrival_time`, `temperature_C`, `humidity`, `pressure`, `county`, `sensor_id`
+- **Tỉnh thành:** 10 tỉnh thành Việt Nam (Hà Nội, TP Hồ Chí Minh, Đà Nẵng, Hải Phòng, Cần Thơ, Huế, Đà Lạt, Nha Trang, Vũng Tàu, Quảng Ninh)
+- **Sự kiện lộn xộn thứ tự:** `event_time` bị lệch ngẫu nhiên ±30 giây so với `arrival_time` để mô phỏng độ trễ mạng thực tế
+- **Tỉ lệ null:** ~3% số dòng có giá trị null ở nhiệt độ, độ ẩm hoặc áp suất (để kiểm thử Tầng 1)
 
 ---
 
-### Step 2 — Run the batch pipeline
+### Bước 2 — Chạy pipeline theo lô
 
-**Option A — 60-second tumbling windows (recommended):**
+**Lựa chọn A — Cửa sổ tumbling 60 giây (khuyến nghị):**
 
 ```bash
 python src/main_60s.py
 ```
 
-**Option B — 30-second tumbling windows:**
+**Lựa chọn B — Cửa sổ tumbling 30 giây:**
 
 ```bash
 python src/main_30s.py
 ```
 
-Both scripts:
-1. Spawn 3 separate OS processes (Node A, B, C)
-2. Feed all 50,000 CSV rows through the pipeline
-3. Print a latency analysis report identifying the bottleneck stage
-4. Save the report to `results/report_60s.txt` or `results/report_30s.txt`
-5. Save per-node state to `data/checkpoints/`
+Cả hai script đều:
+1. Tạo 3 tiến trình OS riêng biệt (Node A, B, C)
+2. Đẩy toàn bộ 50.000 dòng CSV qua pipeline
+3. In báo cáo phân tích độ trễ xác định tầng nút thắt cổ chai
+4. Lưu báo cáo vào `results/report_60s.txt` hoặc `results/report_30s.txt`
+5. Lưu trạng thái từng node vào `data/checkpoints/`
 
-**Example output (60s window):**
+**Ví dụ kết quả (cửa sổ 60 giây):**
 ```
 ============================================================
 WEATHER ALERT PIPELINE - LATENCY ANALYSIS REPORT
@@ -151,120 +151,120 @@ Total events: 50000  |  Wall-clock time: 214s  |  Throughput: 233 events/sec
 
 ---
 
-### Step 3 — Run the Streamlit dashboard (interactive)
+### Bước 3 — Chạy dashboard Streamlit (tương tác)
 
 ```bash
-streamlit run dashboard.py
+python -m streamlit run dashboard.py
 ```
 
-Then open `http://localhost:8501` in your browser.
+Sau đó mở `http://localhost:8501` trên trình duyệt.
 
-The dashboard lets you:
-- Adjust window size (30s or 60s)
-- Adjust allowed lateness (0–60 seconds)
-- Choose how many events to process (500–50,000)
-- View pipeline stage statistics, window aggregation results, and temperature/humidity trend charts per county
+Dashboard cho phép bạn:
+- Điều chỉnh kích thước cửa sổ (30 giây hoặc 60 giây)
+- Điều chỉnh thời gian cho phép đến muộn (0–60 giây)
+- Chọn số lượng sự kiện cần xử lý (500–50.000)
+- Xem thống kê từng tầng pipeline, kết quả tổng hợp cửa sổ, và biểu đồ xu hướng nhiệt độ/độ ẩm theo tỉnh
 
 ---
 
-### Step 4 — Run the failure simulation (Node B crash demo)
+### Bước 4 — Chạy mô phỏng lỗi (demo crash Node B)
 
 ```bash
 python src/failure_sim.py
 ```
 
-This script demonstrates what happens when **Node B (Transform) is killed** after processing 500 events:
+Script này minh họa điều xảy ra khi **Node B (Transform) bị kill** sau khi xử lý 500 sự kiện:
 
-- Node B exits with `sys.exit(1)` (simulated crash / SIGKILL)
-- Node C detects upstream silence via `queue.get(timeout=5s)`
-- Node C saves its partial aggregation state to checkpoint
-- A full failure log is saved to `results/failure_log.txt`
-- The log shows how the system can recover by restarting Node B from its last checkpoint
+- Node B thoát với `sys.exit(1)` (mô phỏng crash / SIGKILL)
+- Node C phát hiện sự im lặng của upstream qua `queue.get(timeout=5s)`
+- Node C lưu trạng thái tổng hợp còn dở vào checkpoint
+- Toàn bộ nhật ký lỗi được lưu vào `results/failure_log.txt`
+- Nhật ký cho thấy cách hệ thống có thể phục hồi bằng cách khởi động lại Node B từ checkpoint cuối cùng
 
-This is the "failure case" scenario required for the screen recording proof.
+Đây là kịch bản "lỗi" cần thiết cho video quay màn hình minh chứng.
 
 ---
 
-## Pipeline Design Details
+## Chi Tiết Thiết Kế Pipeline
 
-### Stage 1 — Clean (Node A)
+### Tầng 1 — Làm sạch (Node A)
 
-- **Input:** raw event dict from CSV
-- **Operations:** drop null fields (`temperature_C`, `humidity`, `pressure`), deduplicate by `event_id`
-- **Output:** clean event dict forwarded to Node B
-- **State:** `processed_count`, `dropped_count`, `seen_ids` → saved to `clean_*.json`
+- **Đầu vào:** dict sự kiện thô từ CSV
+- **Thao tác:** loại bỏ trường null (`temperature_C`, `humidity`, `pressure`), khử trùng lặp theo `event_id`
+- **Đầu ra:** dict sự kiện sạch chuyển tiếp đến Node B
+- **Trạng thái:** `processed_count`, `dropped_count`, `seen_ids` → lưu vào `clean_*.json`
 
-### Stage 2 — Transform (Node B)
+### Tầng 2 — Biến đổi (Node B)
 
-- **Input:** clean event dict
-- **Operations:**
+- **Đầu vào:** dict sự kiện sạch
+- **Thao tác:**
   - `temperature_F = temperature_C × 9/5 + 32` (Celsius → Fahrenheit)
   - `humidity_normalized = humidity / 100` (0–100% → 0.0–1.0)
-- **Output:** enriched event dict forwarded to Node C
-- **State:** `processed_count` → saved to `transform_*.json`
+- **Đầu ra:** dict sự kiện đã làm giàu chuyển tiếp đến Node C
+- **Trạng thái:** `processed_count` → lưu vào `transform_*.json`
 
-### Stage 3 — Aggregate (Node C)
+### Tầng 3 — Tổng hợp (Node C)
 
-- **Input:** transformed event dict
-- **Watermark check:** drops events older than `max_event_time − allowed_lateness`
-- **Window:** TumblingWindow groups events by `county` and `window_key` (epoch-aligned)
-- **Aggregations per county per window:** `avg_temperature_F`, `avg_humidity`, `avg_pressure`
-- **Output:** list of window result rows to `result_queue`
-- **State:** full window data + event times → saved to `aggregate_*.json`
+- **Đầu vào:** dict sự kiện đã biến đổi
+- **Kiểm tra watermark:** loại bỏ sự kiện cũ hơn `max_event_time − allowed_lateness`
+- **Cửa sổ:** TumblingWindow nhóm sự kiện theo `county` và `window_key` (căn chỉnh theo epoch)
+- **Tổng hợp theo tỉnh theo cửa sổ:** `avg_temperature_F`, `avg_humidity`, `avg_pressure`
+- **Đầu ra:** danh sách kết quả cửa sổ vào `result_queue`
+- **Trạng thái:** dữ liệu cửa sổ đầy đủ + thời gian sự kiện → lưu vào `aggregate_*.json`
 
-### Inter-node Communication
+### Giao Tiếp Giữa Các Node
 
-Nodes communicate via `multiprocessing.Queue` (bounded, `maxsize=500`). A `None` sentinel signals end-of-stream. A separate `ready_queue` ensures all nodes are alive before the producer starts sending events.
+Các node giao tiếp qua `multiprocessing.Queue` (có giới hạn, `maxsize=500`). Một sentinel `None` báo hiệu kết thúc luồng. Một `ready_queue` riêng đảm bảo tất cả node đều hoạt động trước khi producer bắt đầu gửi sự kiện.
 
-### Watermark & Late Event Handling
+### Watermark & Xử Lý Sự Kiện Đến Muộn
 
 ```
 watermark = max_event_time_seen − allowed_lateness
 if event_time < watermark:
-    DROP event  (too late to include in any window)
+    DROP event  (đến quá muộn để đưa vào bất kỳ cửa sổ nào)
 ```
 
-This follows the **event-time watermark** approach described in Özsu & Valduriez Chapter 22 (stream processing fundamentals).
+Cách tiếp cận này tuân theo **watermark event-time** được mô tả trong Özsu & Valduriez Chương 22 (nền tảng xử lý luồng).
 
-### State Checkpointing
+### Checkpoint Trạng Thái
 
-Every 500 events, each node serializes its current state to a JSON checkpoint file. On restart, nodes call `state_mgr.load()` and resume from the saved state. This allows partial crash recovery without reprocessing the entire dataset.
+Cứ mỗi 500 sự kiện, mỗi node tuần tự hóa trạng thái hiện tại vào file checkpoint JSON. Khi khởi động lại, các node gọi `state_mgr.load()` và tiếp tục từ trạng thái đã lưu. Điều này cho phép phục hồi một phần sau sự cố mà không cần xử lý lại toàn bộ tập dữ liệu.
 
 ---
 
-## Theoretical Background (Özsu & Valduriez)
+## Cơ Sở Lý Thuyết (Özsu & Valduriez)
 
-| Concept | Implementation |
+| Khái niệm | Cài đặt |
 |---|---|
-| Event-time vs processing-time | `event_time` vs `arrival_time` columns; watermark uses event-time |
-| Watermark / late data handling | `WatermarkProcessor` class with configurable `allowed_lateness` |
-| Tumbling windows | `TumblingWindow` with epoch-aligned `window_key` |
-| Distributed state management | Per-node `StateManager` with JSON checkpoint files |
-| Pipeline parallelism | 3 separate OS processes via `multiprocessing`; bounded queues |
-| Bottleneck analysis | `LatencyTracker` with P95 and bottleneck identification |
+| Event-time vs processing-time | Cột `event_time` vs `arrival_time`; watermark dùng event-time |
+| Watermark / xử lý dữ liệu muộn | Lớp `WatermarkProcessor` với `allowed_lateness` có thể cấu hình |
+| Cửa sổ tumbling | `TumblingWindow` với `window_key` căn chỉnh theo epoch |
+| Quản lý trạng thái phân tán | `StateManager` riêng cho từng node với file checkpoint JSON |
+| Song song hóa pipeline | 3 tiến trình OS riêng biệt qua `multiprocessing`; hàng đợi có giới hạn |
+| Phân tích nút thắt cổ chai | `LatencyTracker` với P95 và nhận dạng nút thắt |
 
 ---
 
-## Grading Criteria Coverage
+## Bảng Tiêu Chí Chấm Điểm
 
-| Criterion | Status | Implementation |
+| Tiêu chí | Trạng thái | Cài đặt |
 |---|---|---|
-| Correct use of Event-Time windowing | ✅ | `TumblingWindow` with watermark-based late event drop |
-| State management & checkpointing | ✅ | JSON checkpoint every 500 events per node |
-| High-resolution latency analysis | ✅ | `perf_counter_ns()`, avg/median/P95/max per stage |
-| Bottleneck identification | ✅ | `identify_bottleneck()` in LatencyTracker |
-| Robustness / failure handling | ✅ | `failure_sim.py` with timeout-based upstream crash detection |
-| Dashboard / live visualization | ✅ | Streamlit + Plotly dashboard |
-| Dataset correct (Temp/Humidity/Pressure) | ✅ | `weather_sensors.csv` with 10 Vietnamese counties |
-| 3 distinct pipeline stages | ✅ | node_clean, node_transform, node_aggregate |
-| Out-of-order event simulation | ✅ | event_time offset ±30s from arrival_time |
-| Two window size variants | ✅ | main_30s.py and main_60s.py |
+| Dùng đúng cửa sổ Event-Time | ✅ | `TumblingWindow` với loại bỏ sự kiện muộn dựa trên watermark |
+| Quản lý trạng thái & checkpoint | ✅ | Checkpoint JSON mỗi 500 sự kiện cho từng node |
+| Phân tích độ trễ độ phân giải cao | ✅ | `perf_counter_ns()`, trung bình/trung vị/P95/tối đa theo từng tầng |
+| Xác định nút thắt cổ chai | ✅ | `identify_bottleneck()` trong LatencyTracker |
+| Độ bền / xử lý lỗi | ✅ | `failure_sim.py` với phát hiện crash upstream dựa trên timeout |
+| Dashboard / trực quan hóa trực tiếp | ✅ | Dashboard Streamlit + Plotly |
+| Tập dữ liệu đúng (Nhiệt độ/Độ ẩm/Áp suất) | ✅ | `weather_sensors.csv` với 10 tỉnh thành Việt Nam |
+| 3 tầng pipeline rõ ràng | ✅ | node_clean, node_transform, node_aggregate |
+| Mô phỏng sự kiện lộn xộn thứ tự | ✅ | event_time lệch ±30 giây so với arrival_time |
+| Hai biến thể kích thước cửa sổ | ✅ | main_30s.py và main_60s.py |
 
 ---
 
-## Notes
+## Lưu Ý
 
-- On Windows, `multiprocessing` requires the `if __name__ == '__main__':` guard — all entry-point scripts include this.
-- On macOS (Python 3.8+), the default start method changed from `fork` to `spawn`. If you see issues, add `mp.set_start_method('fork')` at the top of `main_*.py`.
-- The `data/checkpoints/` directory is created automatically. You can delete checkpoint files to force a fresh run.
-- The dashboard runs the pipeline in a single process (no multiprocessing) for Streamlit compatibility, but the batch scripts (`main_30s.py`, `main_60s.py`) use true multi-process distribution.
+- Trên Windows, `multiprocessing` yêu cầu guard `if __name__ == '__main__':` — tất cả script điểm vào đều bao gồm điều này.
+- Trên macOS (Python 3.8+), phương thức khởi động mặc định đã thay đổi từ `fork` sang `spawn`. Nếu gặp sự cố, hãy thêm `mp.set_start_method('fork')` ở đầu file `main_*.py`.
+- Thư mục `data/checkpoints/` được tạo tự động. Bạn có thể xóa các file checkpoint để buộc chạy lại từ đầu.
+- Dashboard chạy pipeline trong một tiến trình duy nhất (không dùng multiprocessing) để tương thích với Streamlit, nhưng các script chạy theo lô (`main_30s.py`, `main_60s.py`) sử dụng phân tán đa tiến trình thực sự.
